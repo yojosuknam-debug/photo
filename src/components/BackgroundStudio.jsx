@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { Loader2, Eraser, Brush, RotateCcw } from 'lucide-react'
+import { Loader2, Eraser, Brush, RotateCcw, Undo2, Redo2 } from 'lucide-react'
 import { BG_COLORS, colorOf, removeToCutout, compositeOnColor } from '../lib/background'
 import { loadImage } from '../lib/crop'
 
@@ -13,6 +13,7 @@ export default function BackgroundStudio({ croppedDataUrl, onResult, onBusy }) {
   const [brushMode, setBrushMode] = useState('erase')
   const [brushPct, setBrushPct] = useState(8)
   const [error, setError] = useState(null)
+  const [hist, setHist] = useState({ idx: -1, len: 0 }) // 되돌리기/다시실행 상태
 
   const viewRef = useRef(null) // 화면 표시 캔버스
   const workRef = useRef(null) // 편집용 누끼(가변)
@@ -21,6 +22,8 @@ export default function BackgroundStudio({ croppedDataUrl, onResult, onBusy }) {
   const drawing = useRef(false)
   const lastPt = useRef(null)
   const dims = useRef({ w: 0, h: 0 })
+  const histRef = useRef({ stack: [], idx: -1 }) // ImageData 스냅샷 스택
+  const HIST_MAX = 20
 
   const emitResult = useCallback(() => {
     const color = colorOf(colorKey)
@@ -30,6 +33,52 @@ export default function BackgroundStudio({ croppedDataUrl, onResult, onBusy }) {
       onResult(compositeOnColor(workRef.current, color))
     }
   }, [colorKey, croppedDataUrl, onResult])
+
+  // ---- 편집 이력 (undo/redo) ----
+  const clearHistory = () => {
+    histRef.current = { stack: [], idx: -1 }
+    setHist({ idx: -1, len: 0 })
+  }
+
+  // 현재 누끼 상태를 스냅샷으로 push (이후 이력은 잘라냄)
+  const pushHistory = () => {
+    const w = workRef.current
+    if (!w) return
+    const snap = w.getContext('2d').getImageData(0, 0, w.width, w.height)
+    const h = histRef.current
+    const stack = h.stack.slice(0, h.idx + 1)
+    stack.push(snap)
+    if (stack.length > HIST_MAX) stack.shift()
+    const idx = stack.length - 1
+    histRef.current = { stack, idx }
+    setHist({ idx, len: stack.length })
+  }
+
+  const restoreCurrent = () => {
+    const h = histRef.current
+    const snap = h.stack[h.idx]
+    const w = workRef.current
+    if (!snap || !w) return
+    w.getContext('2d').putImageData(snap, 0, 0)
+    renderView()
+    emitResult()
+  }
+
+  const undo = () => {
+    const h = histRef.current
+    if (h.idx <= 0) return
+    h.idx -= 1
+    setHist({ idx: h.idx, len: h.stack.length })
+    restoreCurrent()
+  }
+
+  const redo = () => {
+    const h = histRef.current
+    if (h.idx >= h.stack.length - 1) return
+    h.idx += 1
+    setHist({ idx: h.idx, len: h.stack.length })
+    restoreCurrent()
+  }
 
   // 화면 렌더: 색상 배경 + (편집 모드면 원본 고스트) + 누끼/원본
   const renderView = useCallback(() => {
@@ -67,6 +116,7 @@ export default function BackgroundStudio({ croppedDataUrl, onResult, onBusy }) {
     setError(null)
     aiRef.current = null
     workRef.current = null
+    clearHistory()
     loadImage(croppedDataUrl).then((img) => {
       if (cancelled) return
       origRef.current = img
@@ -98,6 +148,8 @@ export default function BackgroundStudio({ croppedDataUrl, onResult, onBusy }) {
       work.getContext('2d').drawImage(cutout, 0, 0)
       workRef.current = work
       dims.current = { w: cutout.width, h: cutout.height }
+      clearHistory()
+      pushHistory() // 누끼 초기 상태를 이력 0번으로
       setReady(true)
     } catch (e) {
       console.error(e)
@@ -197,6 +249,7 @@ export default function BackgroundStudio({ croppedDataUrl, onResult, onBusy }) {
     if (!drawing.current) return
     drawing.current = false
     lastPt.current = null
+    pushHistory()
     emitResult()
   }
 
@@ -207,6 +260,7 @@ export default function BackgroundStudio({ croppedDataUrl, onResult, onBusy }) {
     ctx.clearRect(0, 0, workRef.current.width, workRef.current.height)
     ctx.drawImage(aiRef.current, 0, 0)
     renderView()
+    pushHistory()
     emitResult()
   }
 
@@ -265,12 +319,31 @@ export default function BackgroundStudio({ croppedDataUrl, onResult, onBusy }) {
         <div className="space-y-3 rounded-xl border border-slate-700 p-4">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium text-slate-200">세부 보정</span>
-            <button
-              onClick={resetMask}
-              className="flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200"
-            >
-              <RotateCcw size={13} /> AI 결과로 초기화
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={undo}
+                disabled={hist.idx <= 0}
+                title="되돌리기"
+                className="flex items-center gap-1 rounded-lg border border-slate-600 px-2 py-1 text-xs text-slate-200 hover:bg-slate-800 disabled:opacity-30"
+              >
+                <Undo2 size={14} />
+              </button>
+              <button
+                onClick={redo}
+                disabled={hist.idx >= hist.len - 1}
+                title="다시 실행"
+                className="flex items-center gap-1 rounded-lg border border-slate-600 px-2 py-1 text-xs text-slate-200 hover:bg-slate-800 disabled:opacity-30"
+              >
+                <Redo2 size={14} />
+              </button>
+              <button
+                onClick={resetMask}
+                title="AI 결과로 초기화"
+                className="ml-1 flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200"
+              >
+                <RotateCcw size={13} /> 초기화
+              </button>
+            </div>
           </div>
           <div className="flex gap-2">
             <button
