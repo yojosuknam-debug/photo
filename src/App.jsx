@@ -1,14 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ArrowLeft, ArrowRight, Camera, RotateCcw } from 'lucide-react'
 import Stepper from './components/Stepper'
 import Uploader from './components/Uploader'
 import SizePicker from './components/SizePicker'
 import CropStage from './components/CropStage'
-import BackgroundPicker from './components/BackgroundPicker'
+import BackgroundStudio from './components/BackgroundStudio'
 import SheetLayout from './components/SheetLayout'
 import { sizePx } from './lib/sizes'
 import { getCroppedCanvas } from './lib/crop'
-import { applyBackground, BG_COLORS } from './lib/background'
 
 export default function App() {
   const [step, setStep] = useState(0)
@@ -18,14 +17,12 @@ export default function App() {
   const [customW, setCustomW] = useState(35)
   const [customH, setCustomH] = useState(45)
 
+  const [rotation, setRotation] = useState(0)
   const [cropPixels, setCropPixels] = useState(null)
   const [croppedDataUrl, setCroppedDataUrl] = useState(null)
 
-  const [bgKey, setBgKey] = useState('none')
   const [processedDataUrl, setProcessedDataUrl] = useState(null)
-  const [processing, setProcessing] = useState(false)
-  const [progress, setProgress] = useState(0)
-  const [bgError, setBgError] = useState(null)
+  const [bgBusy, setBgBusy] = useState(false)
 
   const px = size ? sizePx(size, customW, customH) : null
 
@@ -33,48 +30,19 @@ export default function App() {
     setStep(0)
     setImageSrc(null)
     setSize(null)
+    setRotation(0)
     setCropPixels(null)
     setCroppedDataUrl(null)
-    setBgKey('none')
     setProcessedDataUrl(null)
-    setBgError(null)
+    setBgBusy(false)
   }
-
-  // 배경 선택 시 처리
-  useEffect(() => {
-    if (step !== 3 || !croppedDataUrl) return
-    const color = BG_COLORS.find((b) => b.key === bgKey)?.color ?? null
-    let cancelled = false
-    setBgError(null)
-    if (!color) {
-      setProcessedDataUrl(croppedDataUrl)
-      return
-    }
-    setProcessing(true)
-    setProgress(0)
-    applyBackground(croppedDataUrl, color, (p) => !cancelled && setProgress(p))
-      .then((url) => !cancelled && setProcessedDataUrl(url))
-      .catch((e) => {
-        if (cancelled) return
-        console.error(e)
-        setBgError('배경 처리에 실패했어요. 원본 유지로 진행합니다.')
-        setProcessedDataUrl(croppedDataUrl)
-        setBgKey('none')
-      })
-      .finally(() => !cancelled && setProcessing(false))
-    return () => {
-      cancelled = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bgKey, step, croppedDataUrl])
 
   const goCropNext = async () => {
     if (!cropPixels || !px) return
-    const canvas = await getCroppedCanvas(imageSrc, cropPixels, px.wPx, px.hPx)
+    const canvas = await getCroppedCanvas(imageSrc, cropPixels, px.wPx, px.hPx, rotation)
     const url = canvas.toDataURL('image/png')
     setCroppedDataUrl(url)
     setProcessedDataUrl(url)
-    setBgKey('none')
     setStep(3)
   }
 
@@ -82,7 +50,7 @@ export default function App() {
     0: !!imageSrc,
     1: !!size,
     2: !!cropPixels,
-    3: !!processedDataUrl && !processing,
+    3: !!processedDataUrl && !bgBusy,
   }
 
   return (
@@ -138,20 +106,21 @@ export default function App() {
           )}
 
           {step === 2 && px && (
-            <CropStage imageSrc={imageSrc} aspect={px.aspect} onCropComplete={setCropPixels} />
+            <CropStage
+              imageSrc={imageSrc}
+              aspect={px.aspect}
+              rotation={rotation}
+              onRotationChange={setRotation}
+              onCropComplete={setCropPixels}
+            />
           )}
 
-          {step === 3 && (
-            <>
-              <BackgroundPicker
-                value={bgKey}
-                onChange={setBgKey}
-                preview={processedDataUrl}
-                processing={processing}
-                progress={progress}
-              />
-              {bgError && <p className="mt-3 text-center text-xs text-amber-400">{bgError}</p>}
-            </>
+          {step === 3 && croppedDataUrl && (
+            <BackgroundStudio
+              croppedDataUrl={croppedDataUrl}
+              onResult={setProcessedDataUrl}
+              onBusy={setBgBusy}
+            />
           )}
 
           {step === 4 && processedDataUrl && px && (
