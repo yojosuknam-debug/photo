@@ -12,6 +12,7 @@ export default function BackgroundStudio({ croppedDataUrl, onResult, onBusy }) {
   const [ready, setReady] = useState(false) // 누끼 준비됨
   const [brushMode, setBrushMode] = useState('erase')
   const [brushPct, setBrushPct] = useState(8)
+  const [ghostPct, setGhostPct] = useState(16) // 지워진 영역 원본 비침(미리보기 전용)
   const [error, setError] = useState(null)
   const [hist, setHist] = useState({ idx: -1, len: 0 }) // 되돌리기/다시실행 상태
 
@@ -98,15 +99,15 @@ export default function BackgroundStudio({ croppedDataUrl, onResult, onBusy }) {
     }
     ctx.fillStyle = color
     ctx.fillRect(0, 0, w, h)
-    if (ready && origRef.current) {
-      // 지워진 영역에 원본을 옅게 비춰 복구 위치를 가늠 (편집 보조용)
+    if (ready && origRef.current && ghostPct > 0) {
+      // 지워진 영역에 원본을 옅게 비춰 복구 위치를 가늠 (편집 보조용, 저장물에는 없음)
       ctx.save()
-      ctx.globalAlpha = 0.16
+      ctx.globalAlpha = ghostPct / 100
       ctx.drawImage(origRef.current, 0, 0, w, h)
       ctx.restore()
     }
     if (workRef.current) ctx.drawImage(workRef.current, 0, 0)
-  }, [colorKey, ready])
+  }, [colorKey, ready, ghostPct])
 
   // 진입/사진 변경 시 초기화
   useEffect(() => {
@@ -370,7 +371,7 @@ export default function BackgroundStudio({ croppedDataUrl, onResult, onBusy }) {
             </button>
           </div>
           <label className="flex items-center gap-3 text-sm text-slate-300">
-            <span className="shrink-0">붓 크기</span>
+            <span className="w-16 shrink-0">붓 크기</span>
             <input
               type="range"
               min={2}
@@ -380,11 +381,25 @@ export default function BackgroundStudio({ croppedDataUrl, onResult, onBusy }) {
               className="w-full accent-brand-500"
             />
           </label>
+          <label className="flex items-center gap-3 text-sm text-slate-300">
+            <span className="w-16 shrink-0">배경 비침</span>
+            <input
+              type="range"
+              min={0}
+              max={60}
+              value={ghostPct}
+              onChange={(e) => setGhostPct(Number(e.target.value))}
+              className="w-full accent-brand-500"
+            />
+            <span className="w-10 shrink-0 text-right text-xs tabular-nums text-slate-400">
+              {ghostPct}%
+            </span>
+          </label>
           <p className="text-xs text-slate-500">
             {brushMode === 'erase'
               ? '남은 배경을 칠하면 지워집니다.'
               : '잘못 지워진 부분(머리카락·옷 등)을 칠하면 원본이 되살아납니다.'}{' '}
-            지워진 영역은 옅게 비쳐 보입니다.
+            ‘배경 비침’은 편집을 돕기 위한 미리보기 표시일 뿐, 저장되는 사진의 배경은 완전한 단색입니다.
           </p>
         </div>
       )}
