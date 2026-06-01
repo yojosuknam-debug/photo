@@ -7,8 +7,8 @@ import { loadImage } from './crop'
 
 export const BG_COLORS = [
   { key: 'none', name: '원본 유지', color: null },
-  { key: 'white', name: '흰색', color: '#ffffff' },
-  { key: 'blue', name: '하늘색 (여권)', color: '#dfeaf5' },
+  { key: 'white', name: '흰색 (여권)', color: '#ffffff' },
+  { key: 'blue', name: '하늘색', color: '#a9cce3' },
   { key: 'gray', name: '회색', color: '#e6e6e6' },
 ]
 
