@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { ArrowLeft, ArrowRight, Camera, RotateCcw } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Camera, RotateCcw, HelpCircle } from 'lucide-react'
+import Guide from './components/Guide'
 import Stepper from './components/Stepper'
 import Uploader from './components/Uploader'
 import SizePicker from './components/SizePicker'
@@ -10,6 +11,7 @@ import { sizePx } from './lib/sizes'
 import { getCroppedCanvas } from './lib/crop'
 
 export default function App() {
+  const [view, setView] = useState('app') // 'app' | 'guide'
   const [step, setStep] = useState(0)
   const [imageSrc, setImageSrc] = useState(null)
 
@@ -53,6 +55,8 @@ export default function App() {
     3: !!processedDataUrl && !bgBusy,
   }
 
+  if (view === 'guide') return <Guide onBack={() => setView('app')} />
+
   return (
     <div className="min-h-screen bg-slate-950 pb-16">
       <header className="border-b border-slate-800/80 px-4 py-4">
@@ -62,14 +66,22 @@ export default function App() {
             <span className="font-bold text-slate-100">증명사진 메이커</span>
             <span className="hidden text-xs text-slate-500 sm:inline">· Nexis Lab</span>
           </div>
-          {imageSrc && (
+          <div className="flex items-center gap-1">
             <button
-              onClick={reset}
-              className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-slate-400 hover:text-slate-200"
+              onClick={() => setView('guide')}
+              className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-brand-400 hover:text-brand-500"
             >
-              <RotateCcw size={14} /> 처음부터
+              <HelpCircle size={14} /> 사용법
             </button>
-          )}
+            {imageSrc && (
+              <button
+                onClick={reset}
+                className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-slate-400 hover:text-slate-200"
+              >
+                <RotateCcw size={14} /> 처음부터
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
